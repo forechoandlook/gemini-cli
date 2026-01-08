@@ -144,4 +144,5 @@ export class HookPlanner {
 export interface HookEventContext {
   toolName?: string;
   trigger?: string;
+  [key: string]: unknown;
 }

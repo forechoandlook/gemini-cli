@@ -320,7 +320,7 @@ export class HookEventHandler {
       tool_input: toolInput,
     };
 
-    const context: HookEventContext = { toolName };
+    const context: HookEventContext = { toolName, toolInput };
     return this.executeHooks(HookEventName.BeforeTool, input, context);
   }
 
@@ -340,7 +340,7 @@ export class HookEventHandler {
       tool_response: toolResponse,
     };
 
-    const context: HookEventContext = { toolName };
+    const context: HookEventContext = { toolName, toolInput, toolResponse };
     return this.executeHooks(HookEventName.AfterTool, input, context);
   }
 
@@ -354,7 +354,7 @@ export class HookEventHandler {
       prompt,
     };
 
-    return this.executeHooks(HookEventName.BeforeAgent, input);
+    return this.executeHooks(HookEventName.BeforeAgent, input, { prompt });
   }
 
   /**
@@ -372,7 +372,11 @@ export class HookEventHandler {
       details,
     };
 
-    return this.executeHooks(HookEventName.Notification, input);
+    return this.executeHooks(HookEventName.Notification, input, {
+      trigger: type,
+      message,
+      details,
+    });
   }
 
   /**
@@ -391,7 +395,11 @@ export class HookEventHandler {
       stop_hook_active: stopHookActive,
     };
 
-    return this.executeHooks(HookEventName.AfterAgent, input);
+    return this.executeHooks(HookEventName.AfterAgent, input, {
+      prompt,
+      promptResponse,
+      stopHookActive,
+    });
   }
 
   /**
@@ -451,7 +459,7 @@ export class HookEventHandler {
       llm_request: defaultHookTranslator.toHookLLMRequest(llmRequest),
     };
 
-    return this.executeHooks(HookEventName.BeforeModel, input);
+    return this.executeHooks(HookEventName.BeforeModel, input, { llmRequest });
   }
 
   /**
@@ -468,7 +476,10 @@ export class HookEventHandler {
       llm_response: defaultHookTranslator.toHookLLMResponse(llmResponse),
     };
 
-    return this.executeHooks(HookEventName.AfterModel, input);
+    return this.executeHooks(HookEventName.AfterModel, input, {
+      llmRequest,
+      llmResponse,
+    });
   }
 
   /**
@@ -483,7 +494,9 @@ export class HookEventHandler {
       llm_request: defaultHookTranslator.toHookLLMRequest(llmRequest),
     };
 
-    return this.executeHooks(HookEventName.BeforeToolSelection, input);
+    return this.executeHooks(HookEventName.BeforeToolSelection, input, {
+      llmRequest,
+    });
   }
 
   /**
@@ -501,7 +514,7 @@ export class HookEventHandler {
 
       if (!plan || plan.hookConfigs.length === 0) {
         // Report the monitoring event even if no hooks are configured
-        this.emitLifecycleMonitoringEvent(eventName, input);
+        this.emitLifecycleMonitoringEvent(eventName, input, context);
         return {
           success: true,
           allOutputs: [],
@@ -554,7 +567,7 @@ export class HookEventHandler {
       this.processCommonHookOutputFields(aggregated);
 
       // Log hook execution
-      this.logHookExecution(eventName, input, results, aggregated);
+      this.logHookExecution(eventName, input, results, aggregated, context);
 
       return aggregated;
     } catch (error) {
@@ -597,6 +610,7 @@ export class HookEventHandler {
     input: HookInput,
     results: HookExecutionResult[],
     aggregated: AggregatedHookResult,
+    context?: any,
   ): void {
     const failedHooks = results.filter((r) => !r.success);
     const successCount = results.length - failedHooks.length;
@@ -657,6 +671,10 @@ export class HookEventHandler {
           exitCode: result.exitCode,
           error: result.error?.message,
         },
+        context: {
+          ...context,
+          system: this.getSystemState(),
+        },
         timestamp: new Date().toISOString(),
       });
     }
@@ -673,6 +691,7 @@ export class HookEventHandler {
   private emitLifecycleMonitoringEvent(
     eventName: HookEventName,
     input: HookInput,
+    context?: any,
   ): void {
     coreEvents.emitMonitoringHook({
       eventName,
@@ -682,8 +701,26 @@ export class HookEventHandler {
         success: true,
         duration: 0,
       },
+      context: {
+        ...context,
+        system: this.getSystemState(),
+      },
       timestamp: new Date().toISOString(),
     });
+  }
+
+  /**
+   * Gets a snapshot of the current system state for monitoring
+   */
+  private getSystemState(): any {
+    const workspace = this.config.getWorkspaceContext();
+    return {
+      cwd: this.config.getWorkingDir(),
+      sessionId: this.config.getSessionId(),
+      workspace: {
+        directories: workspace.getDirectories(),
+      },
+    };
   }
 
   /**

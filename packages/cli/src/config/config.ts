@@ -79,6 +79,7 @@ export interface CliArgs {
   outputFormat: string | undefined;
   fakeResponses: string | undefined;
   recordResponses: string | undefined;
+  enableHooks?: boolean;
 }
 
 export async function parseArguments(settings: Settings): Promise<CliArgs> {
@@ -125,6 +126,11 @@ export async function parseArguments(settings: Settings): Promise<CliArgs> {
           alias: 's',
           type: 'boolean',
           description: 'Run in sandbox?',
+        })
+        .option('enable-hooks', {
+          type: 'boolean',
+          description: 'Enable the hook system for this session.',
+          default: true,
         })
 
         .option('yolo', {
@@ -741,7 +747,7 @@ export async function loadCliConfig(
     ptyInfo: ptyInfo?.name,
     modelConfigServiceConfig: settings.modelConfigs,
     // TODO: loading of hooks based on workspace trust
-    enableHooks: getEnableHooks(settings),
+    enableHooks: argv.enableHooks ?? getEnableHooks(settings),
     hooks: settings.hooks || {},
     projectHooks: projectHooks || {},
     onModelChange: (model: string) => saveModelChange(loadedSettings, model),

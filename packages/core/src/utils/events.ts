@@ -107,6 +107,7 @@ export interface MonitoringHookPayload {
   output?: any;
   result?: any;
   timestamp: string;
+  context?: any;
 }
 
 export enum CoreEvent {
