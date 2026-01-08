@@ -65,6 +65,8 @@ import {
   SessionStartSource,
   SessionEndReason,
   getVersion,
+  startMonitoringServer,
+  stopMonitoringServer,
 } from '@google/gemini-cli-core';
 import {
   initializeApp,
@@ -295,6 +297,7 @@ export async function main() {
     // This is needed to ensure we don't lose any buffered output.
     initializeOutputListenersAndFlush();
     cleanupStdio();
+    stopMonitoringServer();
   });
 
   setupUnhandledRejectionHandler();
@@ -478,6 +481,8 @@ export async function main() {
       projectHooks: settings.workspace.settings.hooks,
     });
     loadConfigHandle?.end();
+
+    startMonitoringServer();
 
     // Register config for telemetry shutdown
     // This ensures telemetry (including SessionEnd hooks) is properly flushed on exit

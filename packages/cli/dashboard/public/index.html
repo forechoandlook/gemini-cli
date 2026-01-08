@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gemini CLI Monitoring Dashboard</title>
+    <style>
+      :root {
+        --bg-color: #121212;
+        --card-bg: #1e1e1e;
+        --text-color: #e0e0e0;
+        --accent-color: #bb86fc;
+        --success-color: #03dac6;
+        --error-color: #cf6679;
+        --border-color: #333;
+      }
+
+      body {
+        font-family:
+          'Inter',
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        margin: 0;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 10px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        color: var(--accent-color);
+      }
+
+      #status {
+        padding: 5px 10px;
+        border-radius: 4px;
+        font-size: 14px;
+      }
+
+      .status-connected {
+        background-color: var(--success-color);
+        color: #000;
+      }
+
+      .status-disconnected {
+        background-color: var(--error-color);
+        color: #fff;
+      }
+
+      #events {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        flex: 1;
+        overflow-y: auto;
+      }
+
+      #logs-container {
+        flex: 0.4;
+        background: #000;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        padding: 10px;
+        font-family: 'Fira Code', monospace;
+        font-size: 12px;
+        overflow-y: auto;
+        max-height: 300px;
+      }
+
+      .log-entry {
+        margin: 2px 0;
+        border-bottom: 1px solid #111;
+        padding: 2px 0;
+      }
+
+      .log-warn {
+        color: #ffab40;
+      }
+
+      .log-error {
+        color: var(--error-color);
+      }
+
+      .log-info {
+        color: #448aff;
+      }
+
+      .log-debug {
+        color: #757575;
+      }
+
+      .log-stdout {
+        color: #eee;
+      }
+
+      .log-stderr {
+        color: var(--error-color);
+      }
+
+      .main-container {
+        display: flex;
+        gap: 20px;
+        height: calc(100vh - 100px);
+      }
+
+      .section-title {
+        font-size: 14px;
+        text-transform: uppercase;
+        color: #888;
+        margin-bottom: 10px;
+      }
+
+      .event-card {
+        background-color: var(--card-bg);
+        border-radius: 8px;
+        padding: 15px;
+        border-left: 5px solid var(--accent-color);
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        transition: transform 0.2s;
+        flex-shrink: 0;
+      }
+
+      .event-card:hover {
+        transform: translateY(-2px);
+      }
+
+      .event-header {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+
+      .event-name {
+        font-weight: bold;
+        font-size: 18px;
+      }
+
+      .event-time {
+        font-size: 12px;
+        color: #888;
+      }
+
+      .event-details {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .detail-section {
+        background: #252525;
+        padding: 10px;
+        border-radius: 4px;
+      }
+
+      .detail-title {
+        font-size: 12px;
+        color: #aaa;
+        text-transform: uppercase;
+        margin-bottom: 5px;
+      }
+
+      pre {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-all;
+        font-size: 13px;
+      }
+
+      .status-tag {
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-size: 12px;
+        font-weight: bold;
+      }
+
+      .tag-success {
+        background-color: var(--success-color);
+        color: #000;
+      }
+
+      .tag-error {
+        background-color: var(--error-color);
+        color: #fff;
+      }
+
+      .hook-info {
+        margin-top: 10px;
+        font-size: 14px;
+        color: var(--accent-color);
+      }
+    </style>
+  </head>
+
+  <body>
+    <header>
+      <h1>Gemini CLI Dashboard</h1>
+      <div id="status" class="status-disconnected">Disconnected</div>
+    </header>
+
+    <div class="main-container">
+      <div style="flex: 1; display: flex; flex-direction: column">
+        <div class="section-title">Execution Timeline (Hooks)</div>
+        <div id="events"></div>
+      </div>
+      <div style="flex: 0.4; display: flex; flex-direction: column">
+        <div class="section-title">Console & Stdio</div>
+        <div id="logs-container"></div>
+      </div>
+    </div>
+
+    <script>
+      const eventsContainer = document.getElementById('events');
+      const logsContainer = document.getElementById('logs-container');
+      const statusEl = document.getElementById('status');
+
+      console.log('Connecting to dashboard WebSocket...');
+      const ws = new WebSocket(`ws://${window.location.host}`);
+
+      ws.onopen = () => {
+        console.log('Dashboard WebSocket connected');
+        statusEl.textContent = 'CONNECTED';
+        statusEl.className = 'status-connected';
+      };
+
+      ws.onclose = () => {
+        console.log('Dashboard WebSocket disconnected');
+        statusEl.textContent = 'DISCONNECTED';
+        statusEl.className = 'status-disconnected';
+      };
+
+      ws.onmessage = async (event) => {
+        let dataStr = event.data;
+        if (event.data instanceof Blob) {
+          dataStr = await event.data.text();
+        }
+
+        const data = JSON.parse(dataStr);
+        console.log('Received message:', data.type);
+
+        if (data.type === 'hook_event') {
+          renderEvent(data.payload);
+        } else if (data.type === 'log') {
+          renderLog(data.payload);
+        } else if (data.type === 'output') {
+          renderOutput(data.payload);
+        }
+      };
+
+      function renderLog(payload) {
+        const entry = document.createElement('div');
+        entry.className = `log-entry log-${payload.type}`;
+        entry.textContent = `[${payload.type.toUpperCase()}] ${payload.content}`;
+        logsContainer.appendChild(entry);
+        logsContainer.scrollTop = logsContainer.scrollHeight;
+      }
+
+      function renderOutput(payload) {
+        const entry = document.createElement('div');
+        entry.className = `log-entry ${payload.isStderr ? 'log-stderr' : 'log-stdout'}`;
+        // Handle binary data from payload.chunk if it's Uint8Array (it comes as an object of indices)
+        let text = '';
+        if (typeof payload.chunk === 'string') {
+          text = payload.chunk;
+        } else if (payload.chunk && typeof payload.chunk === 'object') {
+          const bytes = Object.values(payload.chunk);
+          text = new TextDecoder().decode(new Uint8Array(bytes));
+        }
+        entry.textContent = text;
+        logsContainer.appendChild(entry);
+        logsContainer.scrollTop = logsContainer.scrollHeight;
+      }
+
+      function renderEvent(payload) {
+        const card = document.createElement('div');
+        card.className = 'event-card';
+
+        const success = payload.result?.success;
+        card.style.borderLeftColor = success
+          ? 'var(--success-color)'
+          : 'var(--error-color)';
+
+        card.innerHTML = `
+                <div class="event-header">
+                    <div>
+                        <span class="event-name">${payload.eventName}</span>
+                        <span class="status-tag ${success ? 'tag-success' : 'tag-error'}">${success ? 'SUCCESS' : 'FAILED'}</span>
+                    </div>
+                    <span class="event-time">${new Date(payload.timestamp).toLocaleString()}</span>
+                </div>
+                <div class="hook-info">Hook: ${payload.hookName} | Duration: ${payload.result?.duration}ms</div>
+                <div class="event-details">
+                    <div class="detail-section">
+                        <div class="detail-title">Input</div>
+                        <pre>${JSON.stringify(payload.input, null, 2)}</pre>
+                    </div>
+                    <div class="detail-section">
+                        <div class="detail-title">Output/Result</div>
+                        <pre>${JSON.stringify(payload.output || payload.result, null, 2)}</pre>
+                    </div>
+                </div>
+            `;
+
+        eventsContainer.insertBefore(card, eventsContainer.firstChild);
+
+        // Limit to last 50 events
+        if (eventsContainer.children.length > 50) {
+          eventsContainer.removeChild(eventsContainer.lastChild);
+        }
+      }
+    </script>
+  </body>
+</html>

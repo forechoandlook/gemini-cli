@@ -97,6 +97,18 @@ export interface HookEndPayload extends HookPayload {
   success: boolean;
 }
 
+/**
+ * Payload for the 'monitoring-hook' event.
+ */
+export interface MonitoringHookPayload {
+  eventName: string;
+  hookName: string;
+  input: any;
+  output?: any;
+  result?: any;
+  timestamp: string;
+}
+
 export enum CoreEvent {
   UserFeedback = 'user-feedback',
   ModelChanged = 'model-changed',
@@ -107,6 +119,7 @@ export enum CoreEvent {
   SettingsChanged = 'settings-changed',
   HookStart = 'hook-start',
   HookEnd = 'hook-end',
+  MonitoringHook = 'monitoring-hook',
 }
 
 export interface CoreEvents {
@@ -119,6 +132,7 @@ export interface CoreEvents {
   [CoreEvent.SettingsChanged]: never[];
   [CoreEvent.HookStart]: [HookStartPayload];
   [CoreEvent.HookEnd]: [HookEndPayload];
+  [CoreEvent.MonitoringHook]: [MonitoringHookPayload];
 }
 
 type EventBacklogItem = {
@@ -218,6 +232,13 @@ export class CoreEventEmitter extends EventEmitter<CoreEvents> {
    */
   emitHookEnd(payload: HookEndPayload): void {
     this.emit(CoreEvent.HookEnd, payload);
+  }
+
+  /**
+   * Notifies subscribers of detailed hook execution for monitoring.
+   */
+  emitMonitoringHook(payload: MonitoringHookPayload): void {
+    this.emit(CoreEvent.MonitoringHook, payload);
   }
 
   /**

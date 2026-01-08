@@ -500,6 +500,8 @@ export class HookEventHandler {
       const plan = this.hookPlanner.createExecutionPlan(eventName, context);
 
       if (!plan || plan.hookConfigs.length === 0) {
+        // Report the monitoring event even if no hooks are configured
+        this.emitLifecycleMonitoringEvent(eventName, input);
         return {
           success: true,
           allOutputs: [],
@@ -642,12 +644,46 @@ export class HookEventHandler {
       );
 
       logHookCall(this.config, hookCallEvent);
+
+      // Emit monitoring event for the dashboard
+      coreEvents.emitMonitoringHook({
+        eventName,
+        hookName,
+        input: { ...input },
+        output: result.output ? { ...result.output } : undefined,
+        result: {
+          success: result.success,
+          duration: result.duration,
+          exitCode: result.exitCode,
+          error: result.error?.message,
+        },
+        timestamp: new Date().toISOString(),
+      });
     }
 
     // Log individual errors
     for (const error of aggregated.errors) {
       debugLogger.warn(`Hook execution error: ${error.message}`);
     }
+  }
+
+  /**
+   * Emit a monitoring event for a lifecycle stage even when no hooks are configured
+   */
+  private emitLifecycleMonitoringEvent(
+    eventName: HookEventName,
+    input: HookInput,
+  ): void {
+    coreEvents.emitMonitoringHook({
+      eventName,
+      hookName: 'system:lifecycle',
+      input: { ...input },
+      result: {
+        success: true,
+        duration: 0,
+      },
+      timestamp: new Date().toISOString(),
+    });
   }
 
   /**
